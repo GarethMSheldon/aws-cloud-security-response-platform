@@ -1,0 +1,25 @@
+{
+  "version": "0",
+  "id": "sh-event-0001",
+  "detail-type": "Security Hub Findings - Imported",
+  "source": "aws.securityhub",
+  "account": "111122223333",
+  "region": "us-east-1",
+  "time": "2026-12-06T22:30:00Z",
+  "detail": {
+    "findings": [
+      {
+        "Id": "arn:aws:securityhub:us-east-1:111122223333:subscription/aws-foundational/v/1.0.0/IAM.6/finding/0001",
+        "AwsAccountId": "111122223333",
+        "Region": "us-east-1",
+        "Title": "Hardware MFA should be enabled for the root user",
+        "Types": ["Software and Configuration Checks/AWS Security Best Practices/IAM"],
+        "FirstObservedAt": "2026-12-06T22:30:00Z",
+        "Severity": { "Label": "HIGH", "Normalized": 70 },
+        "Resources": [
+          {"Type": "AwsIamUser", "Id": "arn:aws:iam::111122223333:user/legacy-admin"}
+        ]
+      }
+    ]
+  }
+}

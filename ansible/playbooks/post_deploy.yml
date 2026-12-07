@@ -1,0 +1,92 @@
+---
+# Post-deployment configuration and validation for the CSR platform.
+#
+# What it does:
+#   1. Confirms the AWS CLI can authenticate and identifies the target account.
+#   2. Ensures GuardDuty and Security Hub are enabled (idempotent: skips when already on).
+#   3. Runs a smoke test by invoking the ingest function with a sample event.
+#
+# Usage:
+#   ansible-playbook ansible/playbooks/post_deploy.yml -e environment=dev
+#
+# Everything here is idempotent. Re-running the playbook is safe.
+
+- name: Post-deployment configuration for the CSR platform
+  hosts: aws_control_plane
+  gather_facts: false
+
+  vars:
+    ingest_function: "{{ project_name }}-{{ environment }}-ingest"
+    aws_args: "--region {{ aws_region }} --output json"
+
+  tasks:
+    - name: Confirm the AWS CLI is installed
+      ansible.builtin.command: aws --version
+      changed_when: false
+
+    - name: Identify the target AWS account
+      ansible.builtin.command: aws sts get-caller-identity {{ aws_args }}
+      register: caller
+      changed_when: false
+
+    - name: Show the target account
+      ansible.builtin.debug:
+        msg: "Deploying {{ environment }} into account {{ (caller.stdout | from_json).Account }}"
+
+    - name: Refuse to run against production without an explicit override
+      ansible.builtin.assert:
+        that:
+          - environment != 'prod' or allow_prod | default(false) | bool
+        fail_msg: "Set -e allow_prod=true to run this playbook against prod."
+        quiet: true
+
+    # ---- GuardDuty ----
+    - name: List existing GuardDuty detectors
+      ansible.builtin.command: aws guardduty list-detectors {{ aws_args }}
+      register: gd_detectors
+      changed_when: false
+      when: enable_guardduty | bool
+
+    - name: Enable GuardDuty when no detector exists
+      ansible.builtin.command: aws guardduty create-detector --enable {{ aws_args }}
+      when:
+        - enable_guardduty | bool
+        - (gd_detectors.stdout | from_json).DetectorIds | length == 0
+      changed_when: true
+
+    # ---- Security Hub ----
+    - name: Check whether Security Hub is enabled
+      ansible.builtin.command: aws securityhub describe-hub {{ aws_args }}
+      register: sh_status
+      failed_when: false
+      changed_when: false
+      when: enable_security_hub | bool
+
+    - name: Enable Security Hub with the default standards
+      ansible.builtin.command: aws securityhub enable-security-hub --enable-default-standards {{ aws_args }}
+      when:
+        - enable_security_hub | bool
+        - sh_status.rc != 0
+      changed_when: true
+
+    # ---- Smoke test ----
+    - name: Invoke the ingest function with a sample CloudTrail event
+      ansible.builtin.command: >-
+        aws lambda invoke
+        --function-name {{ ingest_function }}
+        --payload fileb://{{ smoke_test_sample }}
+        --cli-binary-format raw-in-base64-out
+        {{ aws_args }}
+        /tmp/csr-smoke-test-output.json
+      register: smoke
+      when: run_smoke_test | bool
+      changed_when: true
+
+    - name: Assert the smoke test completed without a function error
+      ansible.builtin.assert:
+        that:
+          - smoke.rc == 0
+          - (smoke.stdout | from_json).FunctionError is not defined
+        fail_msg: "Smoke test failed. Check the ingest function's CloudWatch logs."
+        success_msg: "Smoke test passed: the ingest function accepted the sample event."
+      when: run_smoke_test | bool

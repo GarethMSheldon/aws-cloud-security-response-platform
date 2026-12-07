@@ -1,0 +1,13 @@
+# Variables shared by every playbook. Override per environment with -e or a separate file.
+project_name: csr-platform
+environment: dev
+aws_region: us-east-1
+
+# Account-level security services that the platform depends on.
+enable_guardduty: true
+enable_security_hub: true
+
+# Invoke the ingest function with a sample CloudTrail event after deployment.
+# The sample only plans containment because DRY_RUN is true in dev.
+run_smoke_test: true
+smoke_test_sample: "{{ playbook_dir }}/../../samples/cloudtrail_create_access_key.json"

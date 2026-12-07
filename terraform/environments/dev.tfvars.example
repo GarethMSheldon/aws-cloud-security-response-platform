@@ -1,0 +1,17 @@
+# Copy to dev.tfvars and adjust. dev.tfvars is git-ignored.
+environment               = "dev"
+aws_region                = "us-east-1"
+dry_run                   = true
+auto_contain_min_severity = "HIGH"
+lookback_hours            = 24
+
+protected_principals = ["break-glass-admin", "terraform-deployer"]
+
+# Replace with the account IDs in your AWS Organization.
+account_criticality = {
+  "111122223333" = "critical"
+  "444455556666" = "low"
+}
+default_criticality = "medium"
+
+alert_email = "security-team@example.com"

@@ -1,0 +1,131 @@
+{
+  "Comment": "CSR response workflow: investigate, score, contain (HIGH and CRITICAL only), report.",
+  "StartAt": "InitContainment",
+  "States": {
+    "InitContainment": {
+      "Type": "Pass",
+      "Result": { "Payload": { "dry_run": true, "actions": [] } },
+      "ResultPath": "$.containment",
+      "Next": "Investigate"
+    },
+    "Investigate": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${investigate_arn}",
+        "Payload": { "finding.$": "$.finding" }
+      },
+      "ResultSelector": { "Payload.$": "$.Payload" },
+      "ResultPath": "$.investigation",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure" }],
+      "Next": "Score"
+    },
+    "Score": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${score_arn}",
+        "Payload": {
+          "finding.$": "$.finding",
+          "investigation.$": "$.investigation.Payload"
+        }
+      },
+      "ResultSelector": { "Payload.$": "$.Payload" },
+      "ResultPath": "$.severity",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure" }],
+      "Next": "SeverityGate"
+    },
+    "SeverityGate": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Or": [
+            { "Variable": "$.severity.Payload.label", "StringEquals": "HIGH" },
+            { "Variable": "$.severity.Payload.label", "StringEquals": "CRITICAL" }
+          ],
+          "Next": "Contain"
+        }
+      ],
+      "Default": "Report"
+    },
+    "Contain": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${contain_arn}",
+        "Payload": {
+          "finding.$": "$.finding",
+          "severity.$": "$.severity.Payload"
+        }
+      },
+      "ResultSelector": { "Payload.$": "$.Payload" },
+      "ResultPath": "$.containment",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Report" }],
+      "Next": "Report"
+    },
+    "Report": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${report_arn}",
+        "Payload": {
+          "finding.$": "$.finding",
+          "investigation.$": "$.investigation.Payload",
+          "severity.$": "$.severity.Payload",
+          "containment.$": "$.containment.Payload"
+        }
+      },
+      "ResultSelector": { "Payload.$": "$.Payload" },
+      "ResultPath": "$.report",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure" }],
+      "End": true
+    },
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${topic_arn}",
+        "Subject": "CSR response workflow failed",
+        "Message.$": "States.JsonToString($)"
+      },
+      "Next": "WorkflowFailed"
+    },
+    "WorkflowFailed": {
+      "Type": "Fail",
+      "Error": "ResponseWorkflowFailed",
+      "Cause": "A stage failed after retries. See the alerts topic and the execution history."
+    }
+  }
+}

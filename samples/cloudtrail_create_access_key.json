@@ -1,0 +1,30 @@
+{
+  "version": "0",
+  "id": "5e1b3c2a-0000-4000-8000-000000000001",
+  "detail-type": "AWS API Call via CloudTrail",
+  "source": "aws.iam",
+  "account": "111122223333",
+  "time": "2026-12-06T22:14:03Z",
+  "region": "us-east-1",
+  "detail": {
+    "eventVersion": "1.08",
+    "eventTime": "2026-12-06T22:14:03Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "CreateAccessKey",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "203.0.113.45",
+    "userAgent": "aws-cli/2.15.0",
+    "eventID": "a3f1c9d2-1111-4222-8333-444455556666",
+    "userIdentity": {
+      "type": "IAMUser",
+      "arn": "arn:aws:iam::111122223333:user/build-bot",
+      "accountId": "111122223333",
+      "userName": "build-bot"
+    },
+    "requestParameters": { "userName": "build-bot" },
+    "recipientAccountId": "111122223333",
+    "resources": [
+      {"accountId": "111122223333", "type": "AWS::IAM::User", "ARN": "arn:aws:iam::111122223333:user/build-bot"}
+    ]
+  }
+}
